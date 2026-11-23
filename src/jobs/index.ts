@@ -42,7 +42,7 @@ export function jobsFor(
           config,
           {
             app: await boot.getDatabase(config.database),
-            auth: await boot.getAuthDatabase(config.database),
+            auth: await boot.getAuthStore(config.database),
           },
           (line) => console.info(`[ledger] ${line}`),
         ).channels;

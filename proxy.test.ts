@@ -55,7 +55,7 @@ describe('the proxy', () => {
   it('sends the other address of Overview to the front one for someone with a cookie, and leaves it to the page for anyone else', () => {
     const reply = proxy(
       new NextRequest('https://ledger.example.com/home', {
-        headers: { cookie: 'ledger.session_token=x' },
+        headers: { cookie: 'better-auth.session_token=x' },
       }),
     );
     expect(reply.status).toBe(308);
@@ -67,7 +67,7 @@ describe('the proxy', () => {
 
   it('shows Overview at the front address for a request with a session cookie, and keeps the address', () => {
     const rewrite = (response: Response) => response.headers.get('x-middleware-rewrite');
-    for (const name of ['ledger.session_token', '__Secure-ledger.session_token']) {
+    for (const name of ['better-auth.session_token', '__Secure-better-auth.session_token']) {
       const signedIn = new NextRequest('https://ledger.example.com/', {
         headers: { cookie: `${name}=anything` },
       });
@@ -77,10 +77,10 @@ describe('the proxy', () => {
     // Only for the front address, and only for a cookie that is there: not for another page, an empty value, or a cookie of another name.
     expect(rewrite(proxy(request('/')))).toBeNull();
     for (const [path, cookie] of [
-      ['/', 'ledger.session_token='],
+      ['/', 'better-auth.session_token='],
       ['/', 'other=1; session_token=1'],
-      ['/sign-in', 'ledger.session_token=x'],
-      ['/budget', 'ledger.session_token=x'],
+      ['/sign-in', 'better-auth.session_token=x'],
+      ['/budget', 'better-auth.session_token=x'],
     ] as const)
       expect(
         rewrite(
@@ -90,7 +90,7 @@ describe('the proxy', () => {
       ).toBeNull();
     // A policy and a nonce are on it all the same.
     const signedIn = new NextRequest('https://ledger.example.com/', {
-      headers: { cookie: 'ledger.session_token=x' },
+      headers: { cookie: 'better-auth.session_token=x' },
     });
     expect(proxy(signedIn).headers.get('content-security-policy')).toContain('nonce-');
   });

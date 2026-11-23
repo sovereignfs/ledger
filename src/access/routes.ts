@@ -53,6 +53,14 @@ export const ROUTES: RouteRule[] = [
     route: '/api/account/delete',
     methods: { GET: { kind: 'book' }, POST: { kind: 'book' } },
   },
+  // Where signing out of this session goes once the device has let go: core's sign-out for a session that came from core (auth.md §8), or
+  // none. It reads only the session's own sign-in through core.
+  { route: '/api/account/sign-out', methods: { GET: { kind: 'book' } } },
+  // Unlinking Sovereign from the session's own account, after the password (DESIGN.md §13.1).
+  { route: '/api/account/unlink-sovereign', methods: { POST: { kind: 'book' } } },
+  // The salt of the sign-in value and whether a password stored before the package can still move (auth.md §4, §8.1): no secret, the
+  // same for everyone. Absent, with a 404, without accounts of Ledger's own.
+  { route: '/api/sign-in-salt', methods: { GET: { kind: 'public' } } },
   // Money accounts (DESIGN.md §6.1): the person's own, in the person's own book. Nothing in a request names whose.
   { route: '/api/accounts', methods: { GET: { kind: 'book' }, POST: { kind: 'book' } } },
   {
@@ -143,7 +151,9 @@ export const ROUTES: RouteRule[] = [
       POST: { kind: 'public', because: 'a token signed by Sovereign, checked against its keys' },
     },
   },
-  // better-auth's own: it checks `Origin` and the session cookie itself, and rate-limits sign-in (src/auth/auth.ts). Absent, with a 404, when sign-in is off.
+  // better-auth on `@sovereignfs/auth`: it checks `Origin` and the session cookie itself, and rate-limits sign-in (src/auth/auth.ts). It holds
+  // signing in through core (/sign-in/sovereign, /callback/sovereign) and the move of a password stored before the package (/sv/move-password,
+  // which opens no session). Absent, with a 404, when sign-in is off.
   {
     route: '/api/auth/[...all]',
     methods: {

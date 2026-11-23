@@ -25,7 +25,8 @@ export async function ensureAccount(page: Page) {
   await hydrated(page);
   await page.getByLabel('Name').fill('Ada');
   await page.getByLabel('Email').fill(EMAIL);
-  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByLabel('Confirm password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
   // A new account lands at the front address: Overview, or the wizard, which has no shell and so no menu to sign out from. The session is ended here, not
   // through the menu, so that the book is left as the wizard would find it.
@@ -61,12 +62,12 @@ export async function trySignIn(page: Page, email: string, password: string) {
   await hydrated(page);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
-  const submit = page.getByRole('button', { name: 'Sign in' });
+  const submit = page.getByRole('button', { name: 'Sign in', exact: true });
   await submit.click();
-  const limited = page.getByText(/Too many tries/);
+  const limited = page.getByText(/Too many (tries|attempts)/);
   // Signing in lands at the front address, which is Overview, or the wizard for a book that is not set up yet, which has no shell and so no user menu.
   const outcome = page
-    .getByText(/do not match/)
+    .getByText(/do not match|is incorrect/)
     .or(page.getByRole('button', { name: 'User menu' }))
     .or(page.getByRole('heading', { name: 'Set up your budget' }));
   await expect(limited.or(outcome)).toBeVisible();

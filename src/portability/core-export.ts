@@ -1,6 +1,6 @@
 import { createSovereign } from '@sovereignfs/sdk';
 import { getConfig } from '../config/current';
-import { getAuthDatabase, getDatabase } from '../db/boot';
+import { getAuthStore, getDatabase } from '../db/boot';
 import { findBook } from '../ledger/books';
 import { accountOfSub } from '../sovereign/identity';
 import { exportBook, type ExportFile, type Row } from './format';
@@ -78,7 +78,7 @@ export async function answerCoreExport(request: Request): Promise<Response | und
     request,
     { prefix: 'ledger', version: packageJson.version },
     async ({ sub, writer }) => {
-      const accountId = await accountOfSub(await getAuthDatabase(), sub);
+      const accountId = await accountOfSub(await getAuthStore(), sub);
       if (!accountId) return;
       const database = await getDatabase();
       const book = await findBook(database, accountId);

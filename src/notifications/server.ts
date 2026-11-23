@@ -1,5 +1,6 @@
 import { createSovereign } from '@sovereignfs/sdk';
 import type { Config } from '../config';
+import type { Database as AuthStore } from '@sovereignfs/auth/database';
 import type { Database } from '../db/client';
 import { smtpMailer } from '../mail/smtp';
 import { emailOfAccount, subOfAccount } from '../sovereign/identity';
@@ -34,7 +35,7 @@ const NONE: Result = { outcome: 'no_channel' };
 
 export function serverNotifier(
   config: Pick<Config, 'url' | 'auth' | 'mail'>,
-  databases: { app: Database; auth: Database },
+  databases: { app: Database; auth: AuthStore },
   log: (line: string) => void,
 ): Notifier {
   const url = config.url;
@@ -100,7 +101,7 @@ export async function currentNotifier(): Promise<Notifier> {
     config,
     {
       app: await boot.getDatabase(config.database),
-      auth: await boot.getAuthDatabase(config.database),
+      auth: await boot.getAuthStore(config.database),
     },
     (line) => console.info(`[ledger] ${line}`),
   );
