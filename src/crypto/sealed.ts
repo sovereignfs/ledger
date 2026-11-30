@@ -10,15 +10,14 @@ import type { KeyRing } from './keys';
  * test, and so does a field listed here that the design does not seal. A task that adds a sealed table adds it here, to the design, and to
  * `People.deletePerson`, export and import, in the same change.
  *
- * In phase 1 Ledger keeps no credentials, so the registry is empty and the column is reserved. Each entry adds its table here as it ships.
+ * In phase 1 Ledger keeps no credentials, so the registry is empty and no table has the column yet. Each entry adds its table here as it ships.
  */
 export type SealedRegistry = Readonly<Record<string, readonly string[]>>;
 
 /**
- * The fields sealed per table in phase 1. Empty — Ledger keeps no credentials in phase 1, so no table has fields to seal yet.
- * The column exists on `user` (reserved for future credentials) and on every future table that needs it.
- *
- * When a task adds a sealed table, its entry goes here:
+ * The fields sealed per table in phase 1. Empty — Ledger keeps no credentials in phase 1, so no table has fields to seal yet. A task that seals
+ * a table adds the entry here, the `sealed` column to its own table in `src/db/schema/` (a migration from `pnpm db:generate`), the design section,
+ * and its deletion, export and import, in the same change.
  *
  *   account: ['number', 'pin'],  // example: an external account number
  */

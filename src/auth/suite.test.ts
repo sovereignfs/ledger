@@ -16,15 +16,11 @@ describe('suite mode sign-in and sign-up (pure)', () => {
       kind: 'go',
       to: toCore(dest),
     });
-    expect(toCore(dest)).toBe(
-      `/api/auth/sign-in/sovereign?returnTo=${encodeURIComponent(dest)}`,
-    );
+    expect(toCore(dest)).toBe(`/api/auth/sign-in/sovereign?returnTo=${encodeURIComponent(dest)}`);
   });
 
   it('prompts core to create an account', () => {
-    expect(toCore(null, 'create')).toBe(
-      '/api/auth/sign-in/sovereign?prompt=create&returnTo=%2F',
-    );
+    expect(toCore(null, 'create')).toBe('/api/auth/sign-in/sovereign?prompt=create&returnTo=%2F');
     expect(suiteStep(false, undefined, null, 'create')).toEqual({
       kind: 'go',
       to: toCore(null, 'create'),

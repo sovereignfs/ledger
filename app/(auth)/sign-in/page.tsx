@@ -4,6 +4,7 @@ import { SignInForm } from '@/src/auth/screens/SignInForm';
 import { oauthErrorMessage } from '@/src/auth/messages';
 import { authSettings, mailAvailable, signUpAvailable } from '@/src/auth/server';
 import { getSession } from '@/src/auth/session';
+import { safeNext } from '@/src/auth/next';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Sign in' };
@@ -11,18 +12,21 @@ export const metadata = { title: 'Sign in' };
 export default async function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string | string[] }>;
+  searchParams: Promise<{ error?: string | string[]; next?: string | string[] }>;
 }) {
   const settings = authSettings();
   if (!settings) notFound(); // off‑mode → 404
   if (await getSession()) redirect('/'); // already signed in
 
-  const { error } = await searchParams;
+  const { error, next } = await searchParams;
 
-  // Suite mode: Sovereign sign‑in is the only way in; delegate to the suite page.
+  // Suite mode: Sovereign sign‑in is the only way in; delegate to the suite page, keeping the error and where they were going.
   if (settings.sovereign) {
-    const qs = typeof error === 'string' ? `?error=${encodeURIComponent(error)}` : '';
-    redirect(`/sign-in/suite${qs}`);
+    const params = new URLSearchParams();
+    if (typeof error === 'string') params.set('error', error);
+    const dest = safeNext(next);
+    if (dest) params.set('next', dest);
+    redirect(`/sign-in/suite${params.size ? `?${params}` : ''}`);
   }
 
   return (

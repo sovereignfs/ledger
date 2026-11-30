@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { secretsOf, validate } from '@sovereignfs/manifest';
 import { describe, expect, it } from 'vitest';
+import { SOVEREIGN_SCOPES } from './auth/config';
 
 /**
  * The manifest a Sovereign instance reads to host Ledger (`sovereign.manifest.json`, DESIGN.md §13.3; the contract is `contracts/app-manifest.md` in
@@ -59,7 +60,7 @@ describe('sovereign.manifest.json', () => {
 
   // The scopes and the redirect are held to the sign-in's own constants by task 2.3, and the notices' addresses to their routes by task 2.4.
   it('asks core for the scopes the design uses: who they are, and the name and address to greet them', () => {
-    expect(manifest.signIn.scopes).toEqual(['openid', 'profile', 'email']);
+    expect(manifest.signIn.scopes).toEqual(SOVEREIGN_SCOPES);
     expect(manifest.signIn.redirect).toEqual(['/api/auth/callback/sovereign']);
   });
 

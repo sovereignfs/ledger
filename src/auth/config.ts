@@ -43,6 +43,10 @@ export const SOVEREIGN_SCOPES = ['openid', 'profile', 'email', 'offline_access']
 
 export const MIN_SECRET_LENGTH = 32;
 const DEFAULT_PASSWORD_MIN_LENGTH = 10;
+
+/** One way in, never both: said when a core and local sign-in are configured together (DESIGN.md §13.1). Exported so the tests hold to the same words. */
+export const MUTUALLY_EXCLUSIVE =
+  'LEDGER_AUTH_LOCAL and Sovereign sign-in are mutually exclusive. A core instance uses Sovereign only; a standalone instance uses local only.';
 const LONGEST_MIN_PASSWORD = 128;
 
 /** The code a refused sign-up carries, in the API's answer. */
@@ -63,12 +67,8 @@ export function resolveAuth(
   const local = readFlag(read, 'LEDGER_AUTH_LOCAL', problems);
   const sovereign = resolveSovereign(read, problems);
   if (!local && !sovereign) return undefined;
-  // Suite mode: Sovereign sign-in and local sign-in are mutually exclusive —
-  // one way in, never both.
   if (local && sovereign) {
-    problems.push(
-      'LEDGER_AUTH_LOCAL and Sovereign sign-in are mutually exclusive. A core instance uses Sovereign only; a standalone instance uses local only.',
-    );
+    problems.push(MUTUALLY_EXCLUSIVE);
     return undefined;
   }
   const why = local ? 'LEDGER_AUTH_LOCAL is on' : 'Sovereign sign-in is set';

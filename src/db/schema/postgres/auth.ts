@@ -16,7 +16,6 @@ const date = (name: string) => timestamp(name, { withTimezone: true });
 export const user = auth.table('user', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
-  sealed: text('sealed'),
   email: text('email').notNull().unique(),
   emailVerified: boolean('email_verified').notNull().default(false),
   image: text('image'),

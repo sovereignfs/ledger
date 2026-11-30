@@ -5,7 +5,8 @@
 //
 //   - a SQLite file under ./data, which needs no Docker (`pnpm db:dev sqld | postgres` is for trying the other forms);
 //   - the address people use, http://localhost:3003, which sign-in is made from;
-//   - local sign-in, with a secret made here and never written anywhere else.
+//   - local sign-in, with a secret made here and never written anywhere else;
+//   - an instance key (`LEDGER_ENCRYPTION_KEY`), so sealing works in development; the app boots without one.
 //
 // `.env.local` is not tracked by git (`.env.*` is ignored) and is **never overwritten**: once it exists it is yours, and a value you put in your own shell
 // wins over it, as Next does. Delete it to start again. Nothing else in the repository reads it but Next, and CI and the tests read the environment alone.
@@ -34,6 +35,11 @@ if (existsSync(file)) {
       'LEDGER_AUTH_SIGNUP=closed',
       'LEDGER_DB_DIALECT=sqlite',
       `LEDGER_SQLITE_URL=file:${resolve(root, 'data', 'ledger.db')}`,
+      // The instance key (DESIGN.md §19), made here so sealing works in development. The app boots
+      // without it — it is only needed once something is sealed — but a made-up key must never be
+      // the app's fallback: in an instance this is core's to generate, and a standalone operator
+      // makes their own (`openssl rand -base64 32`).
+      `LEDGER_ENCRYPTION_KEY=${randomBytes(32).toString('base64')}`,
       '',
     ].join('\n'),
     { mode: 0o600 },

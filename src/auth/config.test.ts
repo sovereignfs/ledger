@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfig, type LoadResult } from '../config';
+import { MUTUALLY_EXCLUSIVE } from './config';
 
 const SECRET = 'a-secret-that-is-at-least-thirty-two-characters-long';
 const ON = {
@@ -90,7 +91,7 @@ describe('sign-in settings', () => {
     );
     // Adding local sign-in when a core is configured is not allowed: one way in, never both.
     expect(problems(loadConfig({ ...coreOnly, LEDGER_AUTH_LOCAL: '1' }))).toContain(
-      'LEDGER_AUTH_LOCAL and Sovereign sign-in are mutually exclusive. A core instance uses Sovereign only; a standalone instance uses local only.',
+      MUTUALLY_EXCLUSIVE,
     );
     expect(authOf(loadConfig(ON))?.signUp).toBe('closed');
   });
@@ -116,9 +117,7 @@ describe('sign-in settings', () => {
       },
     });
     // Local sign-in cannot be added when a core is configured: one way in, never both.
-    expect(problems(loadConfig({ ...only, LEDGER_AUTH_LOCAL: '1' }))).toContain(
-      'LEDGER_AUTH_LOCAL and Sovereign sign-in are mutually exclusive. A core instance uses Sovereign only; a standalone instance uses local only.',
-    );
+    expect(problems(loadConfig({ ...only, LEDGER_AUTH_LOCAL: '1' }))).toContain(MUTUALLY_EXCLUSIVE);
     expect(authOf(loadConfig(ON))).toMatchObject({ local: true, sovereign: undefined });
     expect(problems(loadConfig({ ...CORE, LEDGER_AUTH_SECRET: SECRET })).join(' ')).toContain(
       'Sovereign sign-in is set, so LEDGER_URL',
@@ -160,10 +159,10 @@ describe('sign-in settings', () => {
       sovereign: { issuer: 'http://localhost:4000' },
     });
     expect(
-      problems(
-        loadConfig({ ...base, LEDGER_CORE_URL: 'https://core.example.com/api/auth/' }),
-      ).join(' '),
-    ).toContain("LEDGER_CORE_URL is the instance’s own address, with no path");
+      problems(loadConfig({ ...base, LEDGER_CORE_URL: 'https://core.example.com/api/auth/' })).join(
+        ' ',
+      ),
+    ).toContain('LEDGER_CORE_URL is the instance’s own address, with no path');
     for (const bad of [
       'not an address',
       'https://core.example.com/?x=1',

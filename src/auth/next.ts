@@ -3,12 +3,9 @@
  * Only a known Ledger path is ever followed: any other value is taken for none, so the parameter cannot send a person to another site.
  * Pure.
  */
-const LEDGER_PATH = /^\/(?:accounts|budget|transactions|jars|recurring|reports|setup|invite|account)\b/;
+const LEDGER_PATH =
+  /^\/(?:accounts|account|budget|home|invite|jars|payees|recurring|reports|setup|transactions)(?:\/|$)/;
 
 export function safeNext(value: string | string[] | undefined | null): string | null {
   return typeof value === 'string' && LEDGER_PATH.test(value) ? value : null;
 }
-
-/** The query that carries a destination to the other of the two pages, or nothing. */
-export const nextQuery = (next: string | null): string =>
-  next ? `?next=${encodeURIComponent(next)}` : '';

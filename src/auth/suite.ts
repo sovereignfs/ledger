@@ -21,10 +21,7 @@ export function destination(query: {
 export type CorePrompt = 'create' | 'login';
 
 /** The address that starts a sign-in at core, coming back to `next` (or the root). */
-export function toCore(
-  next: string | null,
-  prompt?: CorePrompt,
-): string {
+export function toCore(next: string | null, prompt?: CorePrompt): string {
   const params = new URLSearchParams();
   if (prompt) params.set('prompt', prompt);
   params.set('returnTo', next ?? '/');

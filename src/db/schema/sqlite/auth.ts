@@ -12,7 +12,7 @@ const boolean = (name: string) => integer(name, { mode: 'boolean' });
 
 export const user = sqliteTable('user', {
   id: text('id').primaryKey(),
-  name: text('name').notNull(), sealed: text('sealed'),
+  name: text('name').notNull(),
   email: text('email').notNull().unique(),
   emailVerified: boolean('email_verified').notNull().default(false),
   image: text('image'),
