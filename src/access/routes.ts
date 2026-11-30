@@ -29,6 +29,7 @@ export const ROUTES: RouteRule[] = [
   // Setup (DESIGN.md §15.3): full-bleed, outside the shell, for someone signed in; the front address sends a book that is not set up here.
   { route: '/setup', page: { kind: 'book' } },
   { route: '/sign-in', page: { kind: 'public' } },
+  { route: '/sign-in/suite', page: { kind: 'public' } },
   { route: '/sign-up', page: { kind: 'public' } },
   // Only with mail (DESIGN.md §13.1): without it they are 404, like the routes under /api/auth that send and use the links.
   { route: '/forgot-password', page: { kind: 'public' } },

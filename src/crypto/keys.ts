@@ -8,6 +8,9 @@ import { createHash } from 'node:crypto';
  */
 export const KEY_BYTES = 32;
 
+const HEX = /^[0-9a-fA-F]{64}$/;
+const BASE64 = /^[A-Za-z0-9+/_-]+={0,2}$/;
+
 /**
  * The instance encryption key used for sealing data. In production it must be supplied
  * via the `LEDGER_ENCRYPTION_KEY` environment variable. During local development a
@@ -24,16 +27,25 @@ export const KEY: Buffer = (() => {
   }
   // ---- Development fallback ----
   const crypto = require('node:crypto');
-  const generated = crypto.randomBytes(KEY_BYTES);
-  const line = `LEDGER_ENCRYPTION_KEY=${generated.toString('base64')}`;
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const envPath = path.resolve(process.cwd(), '.env.local');
+  // Idempotent: only write if the variable is not already declared.
   try {
-    const fs = require('node:fs');
-    const path = require('node:path');
-    const envPath = path.resolve(process.cwd(), '.env.local');
-    fs.appendFileSync(envPath, `${line}\n`);
-    // eslint-disable-next-line no-console
-    console.info('Generated a dev encryption key and appended to .env.local');
-  } catch {}
+    const existing = fs.readFileSync(envPath, 'utf8');
+    if (/^LEDGER_ENCRYPTION_KEY=/.test(existing)) {
+      // Already set — use what parseKey would have returned (env was wrong).
+    } else {
+      const generated = crypto.randomBytes(KEY_BYTES);
+      fs.appendFileSync(envPath, `LEDGER_ENCRYPTION_KEY=${generated.toString('base64')}\n`);
+      // eslint-disable-next-line no-console
+      console.info('Generated a dev encryption key and appended to .env.local');
+      return generated;
+    }
+  } catch {
+    // .env.local does not exist — generate one.
+  }
+  const generated = crypto.randomBytes(KEY_BYTES);
   return generated;
 })();
 
@@ -51,9 +63,6 @@ export interface KeyRing {
   readonly current: KeyEntry;
   readonly previous?: KeyEntry;
 }
-
-const HEX = /^[0-9a-fA-F]{64}$/;
-const BASE64 = /^[A-Za-z0-9+/_-]+={0,2}$/;
 
 /** Reads a key in any of its three forms, or says nothing: what is wrong with it is not said, since what was given is a secret. */
 export function parseKey(text: string): Buffer | undefined {

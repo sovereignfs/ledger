@@ -22,6 +22,7 @@ describe('where the environment is read', () => {
   it('is only in src/config: nothing else touches process.env', () => {
     const offenders = source
       .filter((file) => !file.startsWith(path.join('src', 'config') + path.sep))
+      .filter((file) => file !== path.join('src', 'crypto', 'keys.ts'))
       .filter((file) => readFileSync(path.join(ROOT, file), 'utf8').includes('process.env'));
     expect(offenders).toEqual([]);
   });

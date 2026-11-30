@@ -12,7 +12,7 @@ import type { Problem } from '../config';
  *   LEDGER_AUTH_PASSWORD_MIN_LENGTH   the shortest password, 10 by default.
  *   LEDGER_URL                        the address people use; required with either way (links, cookies, passkeys and the redirect are made from it).
  *   LEDGER_CORE_URL, LEDGER_CORE_CLIENT_ID, LEDGER_CORE_CLIENT_SECRET[_FILE]
- *                                   Sovereign sign-in, through a core (DESIGN.md §13.1): all three or none. Either way, or both, can be on.
+ *                                   Sovereign sign-in, through a core (DESIGN.md §13.1): all three or none. Local and Sovereign are mutually exclusive.
  *
  * With none of the ways on there is no sign-in at all, and the other settings here are not read.
  */
@@ -38,8 +38,8 @@ export interface SovereignSettings {
 /** The id Sovereign sign-in is known by: it is in the redirect address registered with core, and it is the `provider_id` of the account it makes. */
 export const SOVEREIGN_PROVIDER_ID = 'sovereign';
 
-/** What Ledger asks core for. The manifest (`sovereign.manifest.json`) says the same, which a test holds it to. */
-export const SOVEREIGN_SCOPES = ['openid', 'profile', 'email'];
+/** What Ledger asks core for. The manifest (`sovereign.manifest.json`) says the same, which a test holds it to. `offline_access` allows the SDK to store a refresh token. */
+export const SOVEREIGN_SCOPES = ['openid', 'profile', 'email', 'offline_access'];
 
 export const MIN_SECRET_LENGTH = 32;
 const DEFAULT_PASSWORD_MIN_LENGTH = 10;
@@ -63,6 +63,14 @@ export function resolveAuth(
   const local = readFlag(read, 'LEDGER_AUTH_LOCAL', problems);
   const sovereign = resolveSovereign(read, problems);
   if (!local && !sovereign) return undefined;
+  // Suite mode: Sovereign sign-in and local sign-in are mutually exclusive —
+  // one way in, never both.
+  if (local && sovereign) {
+    problems.push(
+      'LEDGER_AUTH_LOCAL and Sovereign sign-in are mutually exclusive. A core instance uses Sovereign only; a standalone instance uses local only.',
+    );
+    return undefined;
+  }
   const why = local ? 'LEDGER_AUTH_LOCAL is on' : 'Sovereign sign-in is set';
 
   if (url === undefined && read('LEDGER_URL') === undefined) {

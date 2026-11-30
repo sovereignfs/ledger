@@ -18,6 +18,13 @@ export default async function SignInPage({
   if (await getSession()) redirect('/'); // already signed in
 
   const { error } = await searchParams;
+
+  // Suite mode: Sovereign sign‑in is the only way in; delegate to the suite page.
+  if (settings.sovereign) {
+    const qs = typeof error === 'string' ? `?error=${encodeURIComponent(error)}` : '';
+    redirect(`/sign-in/suite${qs}`);
+  }
+
   return (
     <AuthShell title="Sign in to Ledger">
       <SignInForm
