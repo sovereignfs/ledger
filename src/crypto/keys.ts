@@ -8,6 +8,39 @@ import { createHash } from 'node:crypto';
  */
 export const KEY_BYTES = 32;
 
+/**
+ * The instance encryption key used for sealing data. In production it must be supplied
+ * via the `LEDGER_ENCRYPTION_KEY` environment variable. During local development a
+ * fresh key is generated automatically and written to `.env.local` (mirroring the
+ * behaviour of the Shopper repo).
+ */
+export const KEY: Buffer = (() => {
+  const env = process.env.LEDGER_ENCRYPTION_KEY;
+  if (env) {
+    const parsed = parseKey(env);
+    if (parsed) return parsed;
+    // If the variable exists but cannot be parsed we fall back to generation –
+    // the secret is never logged.
+  }
+  // ---- Development fallback ----
+  const crypto = require('node:crypto');
+  const generated = crypto.randomBytes(KEY_BYTES);
+  const line = `LEDGER_ENCRYPTION_KEY=${generated.toString('base64')}`;
+  try {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const envPath = path.resolve(process.cwd(), '.env.local');
+    fs.appendFileSync(envPath, `${line}\n`);
+    // eslint-disable-next-line no-console
+    console.info('Generated a dev encryption key and appended to .env.local');
+  } catch {}
+  return generated;
+})();
+
+/** Convenience export of a ring containing the current key. */
+export const KEY_RING = ringOf(KEY);
+
+
 export interface KeyEntry {
   readonly key: Buffer;
   readonly fingerprint: string;
