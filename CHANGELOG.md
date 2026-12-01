@@ -6,6 +6,23 @@ All notable changes to Ledger are recorded here. The format follows [Keep a Chan
 Each version's section is also its GitHub release notes. It is written in the change that sets the version, dated that day, and a promotion
 titled `Release vX.Y.Z` is refused without it (RELEASING.md).
 
+## [0.5.0] - 2026-12-01
+
+**Before upgrading:** on a Sovereign instance, the client must be allowed to ask for the new `offline_access` scope, or sign-in through the core
+will be refused; the app now asks for it so the core's session is kept properly. A standalone instance that sets both `LEDGER_AUTH_LOCAL` and the
+core variables now refuses to start — turn one of the two off.
+
+### Changed
+
+- **One way in, never both.** On an instance hosted by a Sovereign core, signing in goes through the core alone: `/sign-in` redirects to the core
+  at once, keeping the page the person was going to, and no local password form is ever shown. A standalone instance signs in locally, exactly as
+  the core does. Configuring both at once stops the app at start-up, saying which to turn off.
+- A sign-in round trip that came back from the core with a problem now shows the reason and a **Try again** link.
+- Signing in through the core now also asks for `offline_access`, so the core's refresh token is kept and the visit survives more kinds of
+  session expiry.
+- The app never makes up an encryption key it is missing: `pnpm dev` creates one for development in `.env.local`, and a deployment without
+  `LEDGER_ENCRYPTION_KEY` behaves as the settings always said it does.
+
 ## [0.4.0] - 2026-11-23
 
 **Before upgrading:** take a backup. Every session open at the upgrade ends, and each person signs in once more. The move of the sign-in's tables
