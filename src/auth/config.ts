@@ -12,7 +12,7 @@ import type { Problem } from '../config';
  *   LEDGER_AUTH_PASSWORD_MIN_LENGTH   the shortest password, 10 by default.
  *   LEDGER_URL                        the address people use; required with either way (links, cookies, passkeys and the redirect are made from it).
  *   LEDGER_CORE_URL, LEDGER_CORE_CLIENT_ID, LEDGER_CORE_CLIENT_SECRET[_FILE]
- *                                   Sovereign sign-in, through a core (DESIGN.md §13.1): all three or none. Either way, or both, can be on.
+ *                                   Sovereign sign-in, through a core (DESIGN.md §13.1): all three or none. Local and Sovereign are mutually exclusive.
  *
  * With none of the ways on there is no sign-in at all, and the other settings here are not read.
  */
@@ -29,7 +29,7 @@ export interface AuthSettings {
 }
 
 export interface SovereignSettings {
-  /** Core's address, its OIDC issuer: no trailing slash. Its discovery document is at `/.well-known/openid-configuration` under it. */
+  /** Core's address, its OIDC issuer: an origin, with no path. Its discovery document is at `/.well-known/openid-configuration` under it. */
   readonly issuer: string;
   readonly clientId: string;
   readonly clientSecret: string;
@@ -38,11 +38,15 @@ export interface SovereignSettings {
 /** The id Sovereign sign-in is known by: it is in the redirect address registered with core, and it is the `provider_id` of the account it makes. */
 export const SOVEREIGN_PROVIDER_ID = 'sovereign';
 
-/** What Ledger asks core for. The manifest (`sovereign.manifest.json`) says the same, which a test holds it to. */
-export const SOVEREIGN_SCOPES = ['openid', 'profile', 'email'];
+/** What Ledger asks core for. The manifest (`sovereign.manifest.json`) says the same, which a test holds it to. `offline_access` allows the SDK to store a refresh token. */
+export const SOVEREIGN_SCOPES = ['openid', 'profile', 'email', 'offline_access'];
 
 export const MIN_SECRET_LENGTH = 32;
 const DEFAULT_PASSWORD_MIN_LENGTH = 10;
+
+/** One way in, never both: said when a core and local sign-in are configured together (DESIGN.md §13.1). Exported so the tests hold to the same words. */
+export const MUTUALLY_EXCLUSIVE =
+  'LEDGER_AUTH_LOCAL and Sovereign sign-in are mutually exclusive. A core instance uses Sovereign only; a standalone instance uses local only.';
 const LONGEST_MIN_PASSWORD = 128;
 
 /** The code a refused sign-up carries, in the API's answer. */
@@ -63,6 +67,10 @@ export function resolveAuth(
   const local = readFlag(read, 'LEDGER_AUTH_LOCAL', problems);
   const sovereign = resolveSovereign(read, problems);
   if (!local && !sovereign) return undefined;
+  if (local && sovereign) {
+    problems.push(MUTUALLY_EXCLUSIVE);
+    return undefined;
+  }
   const why = local ? 'LEDGER_AUTH_LOCAL is on' : 'Sovereign sign-in is set';
 
   if (url === undefined && read('LEDGER_URL') === undefined) {
@@ -135,8 +143,15 @@ function resolveSovereign(read: Read, problems: Problem[]): SovereignSettings | 
     problems.push('LEDGER_CORE_URL has no user, query or fragment.');
     return undefined;
   }
+  // Core's issuer is the instance's own address (core-app §3.6), and the SDK takes no other.
+  if (parsed.pathname !== '/') {
+    problems.push(
+      'LEDGER_CORE_URL is the instance’s own address, with no path: https://sovereign.example.com.',
+    );
+    return undefined;
+  }
   return {
-    issuer: `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, ''),
+    issuer: parsed.origin,
     clientId,
     clientSecret,
   };

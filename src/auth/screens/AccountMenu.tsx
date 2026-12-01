@@ -15,13 +15,20 @@ export function AccountMenu({ name, email }: { name: string; email: string }) {
 
   async function signOut() {
     setLeaving(true);
+    // Where to go afterwards, asked while the session is still there: core's sign-out for a session that came from core, which decides
+    // whether it ends core's session too (auth.md §8).
+    const throughCore = await fetch('/api/account/sign-out', { cache: 'no-store' })
+      .then(async (reply) =>
+        reply.ok ? ((await reply.json()) as { url: string | null }).url : null,
+      )
+      .catch(() => null);
     const { error } = await authClient.signOut();
     // A session that is already gone is as signed out as one that was just ended; only a failure to reach the server is a failure.
     if (error && error.status !== 401) {
       setLeaving(false);
       return;
     }
-    window.location.assign('/');
+    window.location.assign(throughCore ?? '/');
   }
 
   return (

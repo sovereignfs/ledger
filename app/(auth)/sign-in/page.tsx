@@ -4,21 +4,31 @@ import { SignInForm } from '@/src/auth/screens/SignInForm';
 import { oauthErrorMessage } from '@/src/auth/messages';
 import { authSettings, mailAvailable, signUpAvailable } from '@/src/auth/server';
 import { getSession } from '@/src/auth/session';
+import { safeNext } from '@/src/auth/next';
 
-// Decided per request from the settings and the visitor's cookies. Left to Next it would be prerendered at build time, with no settings, as the
-// "off" 404 it would then keep.
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Sign in' };
 
 export default async function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string | string[] }>;
+  searchParams: Promise<{ error?: string | string[]; next?: string | string[] }>;
 }) {
   const settings = authSettings();
-  if (!settings) notFound();
-  if (await getSession()) redirect('/');
-  const { error } = await searchParams;
+  if (!settings) notFound(); // off‑mode → 404
+  if (await getSession()) redirect('/'); // already signed in
+
+  const { error, next } = await searchParams;
+
+  // Suite mode: Sovereign sign‑in is the only way in; delegate to the suite page, keeping the error and where they were going.
+  if (settings.sovereign) {
+    const params = new URLSearchParams();
+    if (typeof error === 'string') params.set('error', error);
+    const dest = safeNext(next);
+    if (dest) params.set('next', dest);
+    redirect(`/sign-in/suite${params.size ? `?${params}` : ''}`);
+  }
+
   return (
     <AuthShell title="Sign in to Ledger">
       <SignInForm
@@ -27,7 +37,7 @@ export default async function SignInPage({
             ? { canSignUp: await signUpAvailable(), canReset: mailAvailable() }
             : undefined
         }
-        sovereign={settings.sovereign !== undefined}
+        sovereign={!!settings.sovereign}
         failure={oauthErrorMessage(typeof error === 'string' ? error : undefined)}
       />
     </AuthShell>

@@ -6,11 +6,8 @@
 //
 //   pnpm dev        # once, and sign up at http://localhost:3003/sign-up
 //   pnpm seed
-import { sql } from 'drizzle-orm';
 import { getConfig } from '../src/config/current';
 import { getStores } from '../src/db/boot';
-import { dbGet } from '../src/db/exec';
-import { tableNamed } from '../src/db/tables';
 import { ensureBook } from '../src/ledger/books';
 import { isLocalDatabase } from '../src/seed/local';
 import { clearBook, seedBook } from '../src/seed/seed';
@@ -37,12 +34,15 @@ if (!isLocalDatabase(settings.database)) {
 
 const stores = await getStores(settings);
 try {
-  const user = await dbGet<{ id: string; email: string }>(
-    stores.auth,
+  // The sign-in's tables are `@sovereignfs/auth`'s once the server has started.
+  const found = (
     email
-      ? sql`SELECT u.id AS id, u.email AS email FROM ${tableNamed(stores.auth, 'user')} u WHERE lower(u.email) = ${email.toLowerCase()}`
-      : sql`SELECT u.id AS id, u.email AS email FROM ${tableNamed(stores.auth, 'user')} u ORDER BY u.created_at LIMIT 1`,
-  );
+      ? await stores.authStore.run('SELECT id, email FROM users WHERE lower(email) = ?', [
+          email.toLowerCase(),
+        ])
+      : await stores.authStore.run('SELECT id, email FROM users ORDER BY created_at LIMIT 1')
+  ).rows[0];
+  const user = found ? { id: String(found.id), email: String(found.email) } : undefined;
   if (!user) {
     console.error(
       email

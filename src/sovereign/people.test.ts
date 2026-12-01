@@ -5,8 +5,8 @@ import { type TwoAccounts, twoAccounts } from '../access/two-accounts';
 import type { Database } from '../db/client';
 import { dbAll, dbGet } from '../db/exec';
 import * as sqliteSchema from '../db/schema/sqlite';
-import { tableNamed } from '../db/tables';
-import { testTarget } from '../db/test-support';
+import { authTable, tableNamed } from '../db/tables';
+import { AUTH_TABLES, LEGACY_AUTH_TABLES, testTarget } from '../db/test-support';
 import { bookIdFor, ensureBook, memberTable } from '../ledger/books';
 import { setBudget } from '../budget/amounts';
 import { createAccount } from '../ledger/accounts';
@@ -30,11 +30,37 @@ import { deletePerson } from './people';
 const { leg } = testTarget();
 
 /** Tables whose rows are the person's, and are deleted by the routine by name. */
-const GOES = ['rate_bucket', 'user', 'two_factor', 'passkey', 'session', 'account', 'verification'];
+const GOES = ['rate_bucket'];
 /** The book's own tables, and every table that carries `book_id` (`BOOK_TABLES`): deleted with a book that has no one else in it. */
 const THE_BOOK = ['book', 'book_member', ...BOOK_TABLES];
 /** Tables that are about something else than a person: better-auth's own limits, and the instance's exchange rates (`fx_rate`, no `book_id`, nobody's). */
-const NOT_A_PERSON = ['rate_limit', 'fx_rate'];
+const NOT_A_PERSON = ['fx_rate'];
+
+/** The auth store's tables, `@sovereignfs/auth`'s since the move, and what deleting a person does to each. */
+const DECIDED_AUTH: Record<string, string> = {
+  users: 'deleted',
+  sessions: 'deleted',
+  accounts: 'deleted',
+  verifications: 'deleted, found by the address',
+  two_factors: 'deleted',
+  passkeys: 'deleted',
+  sv_key_secrets: 'a session’s, deleted with the account’s sessions',
+  sv_core_sign_ins: 'a session’s, deleted with the account’s sessions',
+  sv_legacy_passwords: 'deleted',
+  rate_limits:
+    'keyed by address or by a hash of it, not by person, and swept when its window is over: not an account’s',
+  sv_core_notices: 'core’s notices by their jti, kept until they expire: no person’s',
+  sv_sessions: 'sign-ins through core still pending, which run out: no account’s yet',
+  sv_key_apps: 'the instance’s vault id, the salt of the sign-in value: no person’s',
+  sv_key_settings: 'the vault’s settings: no person’s',
+  sv_key_accounts: 'the SDK vault’s records of a person’s keys, which Ledger never writes: empty',
+  sv_key_wraps: 'the SDK vault’s wrapped keys of a person, which Ledger never writes: empty',
+  sv_auth_adoption: 'the record of the move: no person’s',
+  sv_auth_migrations: 'a migration history: no person’s',
+  sv_core_sign_in_migrations: 'a migration history: no person’s',
+  ledger_sdk_store_migrations: 'a migration history: no person’s',
+  sv_key_migrations: 'a migration history: no person’s',
+};
 
 let t: TwoAccounts;
 let database: Database;
@@ -46,7 +72,26 @@ afterAll(async () => t.close());
 
 const NOW = 1_800_000_000_000;
 const id = () => crypto.randomUUID();
-const deps = () => ({ database, authDatabase: t.auth.database, now: () => NOW });
+const deps = () => ({ database, authDatabase: t.auth.store, now: () => NOW });
+
+/** The rows of a person in the auth store, `@sovereignfs/auth`'s tables, and the column that names them. */
+const AUTH_ROWS = [
+  ['users', 'id'],
+  ['sessions', 'user_id'],
+  ['accounts', 'user_id'],
+  ['two_factors', 'user_id'],
+  ['passkeys', 'user_id'],
+  ['sv_legacy_passwords', 'user_id'],
+] as const;
+const authCount = async (table: string, where: ReturnType<typeof sql>): Promise<number> =>
+  Number(
+    (
+      await dbAll<{ n: number | string }>(
+        t.auth.database,
+        sql`SELECT COUNT(*) AS n FROM ${authTable(t.auth.database, table)} WHERE ${where}`,
+      )
+    )[0]?.n ?? 0,
+  );
 
 const count = async (db: Database, table: string, where: ReturnType<typeof sql>): Promise<number> =>
   Number(
@@ -63,9 +108,12 @@ const authTime = (ms: number): Date | number =>
 
 describe(`the tables (${leg})`, () => {
   it('are each decided: they go with the person, they are a book’s, or they are not about a person', () => {
+    // The app store's; the frozen auth schema in it is the store before the move, whose tables the package's replaced.
+    const legacy = new Set(LEGACY_AUTH_TABLES);
     const names = Object.values(sqliteSchema)
       .filter((each) => is(each, SQLiteTable))
-      .map((each) => getTableName(each as SQLiteTable));
+      .map((each) => getTableName(each as SQLiteTable))
+      .filter((name) => !legacy.has(name));
     expect(names.length).toBeGreaterThan(8);
     const decided = new Set([...GOES, ...THE_BOOK, ...NOT_A_PERSON]);
     expect(
@@ -84,16 +132,27 @@ describe(`the tables (${leg})`, () => {
   });
 });
 
+describe(`the auth store's tables (${leg})`, () => {
+  it('are each decided', () => {
+    expect([...AUTH_TABLES].sort()).toEqual(Object.keys(DECIDED_AUTH).sort());
+  });
+});
+
 describe(`deleting a person (${leg})`, () => {
   it('leaves nothing of them, and the other person whole, and can be run again', async () => {
     const [ada, grace] = [t.ada.id, t.grace.id];
     for (const who of [ada, grace]) {
       await ensureBook(database, who, NOW);
       await new RateLimiter(database).take(`sign-in:${who}`, { limit: 10, windowMs: 60_000 });
+      // A password still to move (auth.md §8.1), which the package keeps by the account.
+      await t.auth.store.run('INSERT INTO sv_legacy_passwords (user_id, until) VALUES (?, ?)', [
+        who,
+        NOW,
+      ]);
     }
     await dbAll(
       t.auth.database,
-      sql`INSERT INTO ${tableNamed(t.auth.database, 'verification')} (id, identifier, value, expires_at, created_at, updated_at)
+      sql`INSERT INTO ${authTable(t.auth.database, 'verifications')} (id, identifier, value, expires_at, created_at, updated_at)
           VALUES (${id()}, ${t.ada.email}, 'x', ${authTime(NOW)}, ${authTime(NOW)}, ${authTime(NOW)}) RETURNING id`,
     );
     for (const [who, tf, pk] of [
@@ -102,11 +161,11 @@ describe(`deleting a person (${leg})`, () => {
     ] as const) {
       await dbAll(
         t.auth.database,
-        sql`INSERT INTO ${tableNamed(t.auth.database, 'two_factor')} (id, secret, backup_codes, user_id) VALUES (${tf}, 's', 'b', ${who}) RETURNING id`,
+        sql`INSERT INTO ${authTable(t.auth.database, 'two_factors')} (id, secret, backup_codes, user_id) VALUES (${tf}, 's', 'b', ${who}) RETURNING id`,
       );
       await dbAll(
         t.auth.database,
-        sql`INSERT INTO ${tableNamed(t.auth.database, 'passkey')} (id, public_key, user_id, credential_id, counter, device_type, backed_up)
+        sql`INSERT INTO ${authTable(t.auth.database, 'passkeys')} (id, public_key, user_id, credential_id, counter, device_type, backed_up)
             VALUES (${pk}, 'k', ${who}, ${`c-${pk}`}, 0, 'singleDevice', ${t.auth.database.dialect === 'postgres' ? false : 0}) RETURNING id`,
       );
     }
@@ -244,22 +303,16 @@ describe(`deleting a person (${leg})`, () => {
       ),
     );
     // Both have a session from signing up, and a sign-in, and a book.
-    expect(await count(t.auth.database, 'session', sql`user_id = ${ada}`)).toBeGreaterThan(0);
+    expect(await authCount('sessions', sql`user_id = ${ada}`)).toBeGreaterThan(0);
 
     const result = await deletePerson(deps(), ada);
     expect(result).toEqual({ booksDeleted: 1, booksLeft: 0 });
 
     const mineGone = async (db: Database, table: string, column: string, value: string) =>
       count(db, table, sql`${sql.raw(column)} = ${value}`);
-    for (const [table, column] of [
-      ['user', 'id'],
-      ['session', 'user_id'],
-      ['account', 'user_id'],
-      ['two_factor', 'user_id'],
-      ['passkey', 'user_id'],
-    ] as const)
-      expect(await mineGone(t.auth.database, table, column, ada), `${table} of ada`).toBe(0);
-    expect(await count(t.auth.database, 'verification', sql`identifier = ${t.ada.email}`)).toBe(0);
+    for (const [table, column] of AUTH_ROWS)
+      expect(await authCount(table, sql`${sql.raw(column)} = ${ada}`), `${table} of ada`).toBe(0);
+    expect(await authCount('verifications', sql`identifier = ${t.ada.email}`)).toBe(0);
     expect(await mineGone(database, 'book_member', 'account_id', ada)).toBe(0);
     expect(await mineGone(database, 'book', 'id', bookIdFor(ada))).toBe(0);
     expect(await count(database, 'rate_bucket', sql`"key" LIKE ${`%:${ada}`}`)).toBe(0);
@@ -270,15 +323,9 @@ describe(`deleting a person (${leg})`, () => {
     }
 
     // The other person is whole.
-    for (const [table, column] of [
-      ['user', 'id'],
-      ['session', 'user_id'],
-      ['account', 'user_id'],
-      ['two_factor', 'user_id'],
-      ['passkey', 'user_id'],
-    ] as const)
+    for (const [table, column] of AUTH_ROWS)
       expect(
-        await mineGone(t.auth.database, table, column, grace),
+        await authCount(table, sql`${sql.raw(column)} = ${grace}`),
         `${table} of grace`,
       ).toBeGreaterThan(0);
     expect(await mineGone(database, 'book_member', 'account_id', grace)).toBe(1);

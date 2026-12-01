@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfig, type LoadResult } from '../config';
+import { MUTUALLY_EXCLUSIVE } from './config';
 
 const SECRET = 'a-secret-that-is-at-least-thirty-two-characters-long';
 const ON = {
@@ -88,7 +89,10 @@ describe('sign-in settings', () => {
     expect(authOf(loadConfig({ ...coreOnly, LEDGER_AUTH_SIGNUP: 'closed' }))?.signUp).toBe(
       'closed',
     );
-    expect(authOf(loadConfig({ ...coreOnly, LEDGER_AUTH_LOCAL: '1' }))?.signUp).toBe('closed');
+    // Adding local sign-in when a core is configured is not allowed: one way in, never both.
+    expect(problems(loadConfig({ ...coreOnly, LEDGER_AUTH_LOCAL: '1' }))).toContain(
+      MUTUALLY_EXCLUSIVE,
+    );
     expect(authOf(loadConfig(ON))?.signUp).toBe('closed');
   });
 
@@ -112,10 +116,8 @@ describe('sign-in settings', () => {
         clientSecret: 'ledger-client-secret',
       },
     });
-    expect(authOf(loadConfig({ ...only, LEDGER_AUTH_LOCAL: '1' }))).toMatchObject({
-      local: true,
-      sovereign: { clientId: 'ledger-client' },
-    });
+    // Local sign-in cannot be added when a core is configured: one way in, never both.
+    expect(problems(loadConfig({ ...only, LEDGER_AUTH_LOCAL: '1' }))).toContain(MUTUALLY_EXCLUSIVE);
     expect(authOf(loadConfig(ON))).toMatchObject({ local: true, sovereign: undefined });
     expect(problems(loadConfig({ ...CORE, LEDGER_AUTH_SECRET: SECRET })).join(' ')).toContain(
       'Sovereign sign-in is set, so LEDGER_URL',
@@ -128,7 +130,8 @@ describe('sign-in settings', () => {
   it('read the client secret from a file, and keep it out of what they report', () => {
     const result = loadConfig(
       {
-        ...ON,
+        LEDGER_URL: 'https://ledger.example.com',
+        LEDGER_AUTH_SECRET: SECRET,
         ...CORE,
         LEDGER_CORE_CLIENT_SECRET: undefined,
         LEDGER_CORE_CLIENT_SECRET_FILE: '/s',
@@ -139,30 +142,33 @@ describe('sign-in settings', () => {
   });
 
   it('stop the server on a partial set of core settings, and on a core address that would send the secret in the clear', () => {
+    const base = { LEDGER_URL: 'https://ledger.example.com', LEDGER_AUTH_SECRET: SECRET, ...CORE };
     for (const missing of Object.keys(CORE)) {
-      const partial = { ...ON, ...CORE, [missing]: undefined };
+      const partial = { ...base, [missing]: undefined };
       expect(problems(loadConfig(partial)).join(' ')).toContain(missing);
     }
     const insecure = problems(
-      loadConfig({ ...ON, ...CORE, LEDGER_CORE_URL: 'http://sovereign.example.com' }),
+      loadConfig({ ...base, LEDGER_CORE_URL: 'http://sovereign.example.com' }),
     ).join(' ');
     expect(insecure).toContain('LEDGER_CORE_URL must be https');
     expect(insecure).not.toContain('ledger-client-secret');
-    // Plain http is for this machine alone, and a path is kept (an issuer may have one) but not a trailing slash.
+    // Plain http is for this machine alone, and the address is the instance's own: core's issuer, with no path, which the SDK requires.
     expect(
-      authOf(loadConfig({ ...ON, ...CORE, LEDGER_CORE_URL: 'http://localhost:4000/' })),
+      authOf(loadConfig({ ...base, LEDGER_CORE_URL: 'http://localhost:4000/' })),
     ).toMatchObject({
       sovereign: { issuer: 'http://localhost:4000' },
     });
     expect(
-      authOf(loadConfig({ ...ON, ...CORE, LEDGER_CORE_URL: 'https://core.example.com/api/auth/' })),
-    ).toMatchObject({ sovereign: { issuer: 'https://core.example.com/api/auth' } });
+      problems(loadConfig({ ...base, LEDGER_CORE_URL: 'https://core.example.com/api/auth/' })).join(
+        ' ',
+      ),
+    ).toContain('LEDGER_CORE_URL is the instance’s own address, with no path');
     for (const bad of [
       'not an address',
       'https://core.example.com/?x=1',
       'https://u:p@core.example.com',
     ])
-      expect(problems(loadConfig({ ...ON, ...CORE, LEDGER_CORE_URL: bad })).join(' ')).toContain(
+      expect(problems(loadConfig({ ...base, LEDGER_CORE_URL: bad })).join(' ')).toContain(
         'LEDGER_CORE_URL',
       );
   });

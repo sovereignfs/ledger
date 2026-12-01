@@ -445,16 +445,23 @@ More rules are added the same way, each with a test seen to fire and to stay sil
 
 ### 13.1 Sign-in
 
-**Identical to Tusk's §6 (and Fjord Web's), with `LEDGER_` for `TUSK_`:** better-auth in a store of its own; local accounts (password, passkey,
-authenticator app) when `LEDGER_AUTH_LOCAL=1`; a Sovereign core through `genericOAuth` with PKCE when `LEDGER_CORE_*` are set; both from one image.
-Sign-up is `closed` by default with local accounts on, `open` when core is the only way in. A person is their better-auth user id; a `sub` is never
-matched by email. Scopes `openid profile email`.
+**The suite's `@sovereignfs/auth`** (since 0.4.0; `sovereign`'s auth.md), with `LEDGER_` settings: better-auth on the package's preset, in a
+store of its own (`ledger_auth`, opened again in the package's shape, `src/auth/store.ts`); local accounts (password, passkey, authenticator app)
+when `LEDGER_AUTH_LOCAL=1`; a Sovereign core through the package's `./core` on the SDK's steps when `LEDGER_CORE_*` are set, `LEDGER_CORE_URL`
+being the instance's own address; both from one image. **The server never receives a password:** the page derives a sign-in value from it, the
+address and the instance's vault id (`/api/sign-in-salt`), and checks the length itself; a password stored before 0.4.0 moves at its next sign-in,
+for 90 days. Sign-up is `closed` by default with local accounts on, and is for Ledger's own accounts: whoever core signs in gets one. A person is
+their better-auth user id; a `sub` is never matched by email. Linking a Sovereign account (`/api/auth/sv/link-sovereign`) and unlinking it
+(`/api/account/unlink-sovereign`) each ask for the password again; there is no fresh-session rule but for deleting an account with no password. A
+session through core is checked against core every hour, and signing out of one goes through core. Ledger keeps none of core's refresh tokens:
+it calls core with its own token. Scopes `openid profile email`.
 
 ### 13.2 Notices
 
-Back-channel logout at `/api/sovereign/backchannel-logout`, account-deleted at `/api/sovereign/account-deleted`, both checked by the SDK
-(`verifyLogoutToken`, `verifyAccountDeletedToken`), a replayed `jti` refused after a restart, 404 where core is not set. Account deleted runs
-`People.deletePerson` (§17) and answers `200` only once done.
+Back-channel logout at `/api/sovereign/backchannel-logout`, account-deleted at `/api/sovereign/account-deleted`, both checked by the package's
+`coreNotices` behind Ledger's body cap and rate limit (`src/sovereign/notices.ts`), a replayed `jti` refused after a restart, 404 where core is not
+set. A logout that names a core session ends only the sessions that came from it. Account deleted runs `People.deletePerson` (§17) and answers
+`200` only once done.
 
 ### 13.3 The manifest
 
@@ -545,7 +552,8 @@ spending by category), accessible (a table of the same data beside each), token-
 
 One responsive tree: the same routes and decisions at every width, with only rendering forked (Tusk §17, the guide's rule). On a phone the sidebar
 becomes `MobileFooter` (Overview, Transactions, Budget, Accounts; Reports from Overview), Add is a floating button opening the drawer, and detail
-columns become full pages. Installable as a PWA; the service worker keeps the shell only, never a page with money on it.
+columns become full pages. Installable as a PWA from the suite's `@sovereignfs/pwa`: its manifest, its service worker, which keeps the build's
+files and icons only, never a page with money on it, and its registration, which announces a new version with Reload.
 
 ## 15. Setup and settings
 
@@ -578,6 +586,10 @@ first screen.
 - **Export:** one JSON file of the book: settings, currencies, money accounts, transactions and lines, payees, categories, subcategories, income
   sources, budget history, recurring entries, jars and movements, reviews. A `format` and `version` at the top; ids kept. Not the rates (public) or
   sign-in data. Downloaded from Settings > Data, logged to core's activity.
+- **Core's export of a person** (`signIn.export`, manifest 5): when the person downloads their data from Sovereign, core asks Ledger for its part
+  at `/api/sovereign/export` with a signed token the SDK checks. The part is the same book as records of the suite's export format
+  (`apps/ledger/records/<table>.jsonl`, the settings as `book`, times in ISO 8601), from `src/portability/core-export.ts`; a person Ledger does not
+  know gets an empty part.
 - **Import:** into an empty book only (a new person, or after delete everything), validated whole before anything is written, written in one
   transaction, with new ids mapped consistently. A file from a newer version is refused with a sentence that says so.
 - **A round trip is a test:** export, import into a second account, export again, and the two files match but for ids and times.
@@ -664,7 +676,7 @@ docker run -v ledger:/data -e LEDGER_DB_DIALECT=sqlite -e LEDGER_SQLITE_URL=file
   `@sovereignfs/config`, in `.env.example`, and in the README.
 - **Hosted:** `sv app add ledger`, from the manifest; the operator grants the three app scopes and sets SMTP only if they want email when core's is not
   used.
-- **Releases** as Tusk's: `scripts/release.sh`, a `vX.Y.Z` tag publishes amd64 and arm64 to `ghcr.io`; a patch has no migration.
+- **Releases** as every app's: a promotion titled `Release vX.Y.Z` tags and publishes amd64 and arm64 to `ghcr.io` on merge (`RELEASING.md`); a patch has no migration.
 - `/api/health` answers `200` once the database is ready.
 
 ### Testing

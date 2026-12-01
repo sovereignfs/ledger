@@ -27,7 +27,7 @@ const PORT = PORTS.app;
 const SOVEREIGN_PORT = PORTS.sovereign;
 const BOTH_PORT = PORTS.both;
 const CORE = {
-  LEDGER_CORE_URL: `http://localhost:${PORTS.coreAuth}/api/auth`,
+  LEDGER_CORE_URL: `http://localhost:${PORTS.coreAuth}`,
   LEDGER_CORE_CLIENT_ID: 'ledger-e2e-client',
   LEDGER_CORE_CLIENT_SECRET: 'ledger-e2e-secret',
 };

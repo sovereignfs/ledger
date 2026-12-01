@@ -44,11 +44,10 @@ const b64 = (bytes: Buffer) => bytes.toString('base64url');
 const unb64 = (text: string) => Buffer.from(text, 'base64url');
 
 /** The authenticated data of the payload: what the value is, and where it is kept. (Exported for the tests, which hold each binding to its layer.) */
-export const payloadAad = (b: Binding) =>
-  Buffer.from(`ledger:credential:data:v1|${b.purpose}|${b.id}`);
+export const payloadAad = (b: Binding) => Buffer.from(`ledger:sealed:data:v1|${b.purpose}|${b.id}`);
 /** The authenticated data of the wrapping: the same, and the key that wraps it. */
 export const wrapAad = (b: Binding, fingerprint: string) =>
-  Buffer.from(`ledger:credential:wrap:v1|${b.purpose}|${b.id}|${fingerprint}`);
+  Buffer.from(`ledger:sealed:wrap:v1|${b.purpose}|${b.id}|${fingerprint}`);
 
 export function encrypt(key: Buffer, plain: Buffer, aad: Buffer): Buffer {
   const iv = randomBytes(IV_BYTES);
